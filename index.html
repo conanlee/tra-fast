@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b3d91">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="最快轉乘">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>html,body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
+</head>
+<body>
+<title>台鐵最快轉乘</title>
+<meta name="claude:search" content="台鐵火車轉乘查詢工具，選擇起訖站、乘車日期與時間，自動下載當天時刻表，找出最早抵達的班次組合，包括搭自強號到大站轉區間車，或坐過頭再搭區間車折返。結果以列表呈現，每個方案可展開甘特圖式的轉乘明細。可依縣市選站，並把常用路線存成我的最愛。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, practical
+   IDEA a TRA departure board + ticket: train-type colours (自強 orange, 莒光 amber, 區間 blue)
+   PICTURE each option opens into a Gantt chart: one row per ride or wait, bars at true time scale
+   COLOUR ground white / night navy, TRA deep blue band, orange accent for express, blue for local
+   TYPE Noto Sans TC 900 + Noto Sans TC
+   LAYOUT blue band: title, ⓘ, 我的最愛; form rows 站/日期時間/轉乘/查詢; status line + options list below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1424);--ink:light-dark(#0d1b2e,#e8eef8);--mute:light-dark(#5a6a80,#9aabc4);--line:light-dark(#dfe5ee,#24324a);--panel:light-dark(#f3f6fb,#121d31);--band:light-dark(#0b3d91,#0a2350);--exp:#e4572e;--mid:#f0a202;--loc:#1c6dd0;--fast:#0f9d76;--warn:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1240px;margin:0 auto}
+.top{background:var(--band);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 22px)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+input,select,button{font:inherit;font-size:16px;border-radius:8px;border:1px solid rgba(255,255,255,.35);padding:10px 12px;min-height:44px}
+button{cursor:pointer;font-weight:700}
+button:focus-visible,input:focus-visible,select:focus-visible,tr:focus-visible{outline:3px solid var(--mid);outline-offset:2px}
+</style>
+
+<section class="band top"><div class="in">
+<style>
+.hd{position:relative;display:flex;align-items:center;gap:10px;margin-bottom:18px;max-width:760px}
+h1{font-weight:900;font-size:clamp(28px,4.5vw,42px);line-height:1.05;letter-spacing:-.02em;margin:0}
+.ib{position:relative;width:17px;height:17px;min-height:17px;padding:0;border:0;border-radius:50%;background:transparent;color:rgba(255,255,255,.85);display:grid;place-items:center;flex:none;align-self:flex-start;margin:2px 0 0 -4px}
+.ib::after{content:"";position:absolute;inset:-12px}
+.ib:hover{color:#fff}
+.ib[aria-expanded=true]{color:var(--mid)}
+.favb{margin-left:auto;width:44px;height:44px;padding:0;display:grid;place-items:center;background:transparent;color:#fff;border:0;border-radius:10px;flex:none}
+.favb:hover{background:rgba(255,255,255,.12)}
+.tip{position:absolute;left:0;top:calc(100% + 8px);z-index:30;width:min(380px,100%);background:#fff;color:#0d1b2e;border-radius:10px;padding:12px 14px;font-size:15px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.tip[hidden]{display:none}
+.tipn{display:block;margin-top:6px;font-size:14px;color:#5a6a80}
+form{display:grid;gap:12px;max-width:760px}
+label{display:grid;gap:4px;font-size:14px;font-weight:500}
+.top input,.top select{background:#fff;color:#0d1b2e;width:100%}
+.fg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px;gap:12px 8px;align-items:end}
+.fg input:not([type=hidden]),.fg select{height:48px}
+.fg .sw,.fg .star{width:32px;height:32px;min-height:32px;margin-bottom:7px;border-radius:6px}
+.r4{display:flex;justify-content:center;padding-top:4px}
+.tw{position:relative;display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 12px;background:#fff;color:#0d1b2e;border-radius:8px;cursor:pointer}
+.tv{font-size:18px;font-variant-numeric:tabular-nums;font-weight:500}
+.tc{flex:none}
+.tw input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.tw:focus-within{outline:3px solid var(--mid);outline-offset:2px}
+.cb{position:relative}
+.cb input{padding-right:34px;cursor:pointer;font-weight:700;font-size:18px}
+.cbv{position:absolute;right:12px;bottom:12px;color:#5a6a80;pointer-events:none}
+.sw{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);font-size:15px;padding:0}
+.star{padding:0;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);font-size:16px;line-height:1}
+.star.on{color:var(--mid);border-color:var(--mid)}
+.go{background:var(--exp);color:#fff;border:0;min-width:160px;padding:0 40px;min-height:50px;font-size:18px}
+.go:hover{filter:brightness(1.08)}
+.go:disabled{opacity:.7;cursor:progress}
+.toast{margin:10px 0 0;font-size:14px;text-align:center;min-height:1.4em;color:#fff;opacity:.9;max-width:760px}
+</style>
+  <div class="hd">
+    <h1>台鐵最快轉乘</h1>
+    <button type="button" class="ib" id="info" aria-label="說明" aria-expanded="false" aria-controls="tip"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><circle cx="10" cy="10" r="8.6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="6.1" r="1.25" fill="currentColor"/><rect x="8.9" y="8.6" width="2.2" height="6.2" rx="1.1" fill="currentColor"/></svg></button>
+    <button type="button" class="favb" id="favb" aria-haspopup="dialog" aria-label="我的最愛" title="我的最愛"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M6 3.5h12a1 1 0 0 1 1 1V21l-7-4.6L5 21V4.5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 6.6l1.2 2.5 2.7.4-2 1.9.5 2.7-2.4-1.3-2.4 1.3.5-2.7-2-1.9 2.7-.4z" fill="currentColor"/></svg></button>
+    <div class="tip" id="tip" role="tooltip" hidden>幫你找最快抵達的搭法，包括轉區間車和坐過頭再折返。優先用當日時刻表；日期太遠還沒公布，或當天下載次數用完時，改用定期時刻表。<span class="tipn">注：定期時刻表不含臨時加開和停駛。</span></div>
+  </div>
+  <form id="f">
+    <div class="fg">
+      <label class="cb">出發站<input id="o" value="精武" readonly inputmode="none" aria-haspopup="dialog"><span class="cbv" aria-hidden="true">▾</span></label>
+      <label class="cb">抵達站<input id="d" value="新烏日" readonly inputmode="none" aria-haspopup="dialog"><span class="cbv" aria-hidden="true">▾</span></label>
+      <button type="button" class="sw" id="sw" aria-label="對調出發站與抵達站" title="對調出發站與抵達站">⇅</button>
+      <label>乘車日期<input id="dt" type="date"></label>
+      <label>出發時間<span class="tw"><span class="tv" id="tv" aria-hidden="true">--:--</span><svg class="tc" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 6v4.3l2.8 1.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><input id="t" type="time"></span></label>
+      <button type="button" class="star" id="star" aria-label="加入最愛" title="加入最愛">☆</button>
+      <label>轉乘所需時間<select id="x"><option value="3">3 分鐘</option><option value="5" selected>5 分鐘</option><option value="10">10 分鐘</option><option value="15">15 分鐘</option><option value="20">20 分鐘</option></select></label>
+      <label>最多轉乘<select id="k"><option value="1">1 次</option><option value="2" selected>2 次</option><option value="3">3 次</option></select></label>
+      <span aria-hidden="true"></span>
+    </div>
+    <div class="r4"><button class="go" id="go">查詢</button></div>
+  </form>
+  <div class="toast" id="toast" aria-live="polite"></div>
+</div></section>
+
+<style>
+.pk{position:fixed;inset:0;z-index:50;background:rgba(5,12,28,.55);display:flex;align-items:flex-end;justify-content:center;padding:10vh 0 0;padding-top:10dvh;overscroll-behavior:contain;touch-action:none}
+.pk[hidden]{display:none}
+html.lock,html.lock body{overflow:hidden;overscroll-behavior:none}
+.pkb{background:var(--bg);color:var(--ink);width:min(1100px,100%);height:100%;display:grid;grid-template-rows:auto auto auto minmax(0,1fr);gap:14px;border-radius:16px 16px 0 0;padding:18px max(18px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 50px rgba(0,0,0,.35);touch-action:auto;overscroll-behavior:contain}
+.pkh{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.pkh b{font-size:20px}
+.pkh button{background:transparent;color:var(--ink);border:1px solid var(--line)}
+#pkq{border:1px solid var(--line);background:var(--panel);color:var(--ink);width:100%}
+.pkc{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.pkc button small{display:block;font-size:12px;font-weight:500;line-height:1.2}
+.pkc button{line-height:1.2;min-height:64px;padding:6px 4px;font-weight:700;font-size:19px;background:var(--panel);color:var(--ink);border:1px solid var(--line);white-space:nowrap}
+.pkc button.hot{background:light-dark(#dff7fb,#0d3a42);border-color:light-dark(#22b8cf,#3dd9eb);color:light-dark(#0b6b7a,#8ff0fb)}
+.pkc button.on,.pkc button.hot.on{background:light-dark(#0b3d91,#3b82f6);color:#fff;border-color:light-dark(#0b3d91,#93c5fd)}
+.pkg{overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;align-content:start;border-top:1px solid var(--line);padding-top:12px}
+.pkg button{min-height:72px;font-size:20px;font-weight:500;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.pkg button:hover{border-color:var(--loc);color:var(--loc)}
+.pkg button.hot{font-weight:900;background:light-dark(#fff1e9,#3a1d12);border-color:var(--exp);color:light-dark(#b8401c,#ffb59c)}
+.pkg button.cur,.pkg button.hot.cur{background:var(--exp);border-color:var(--exp);color:#fff}
+.pkg .h{grid-column:1/-1;font-size:13px;color:var(--mute);margin-top:4px}
+.pkg .none{grid-column:1/-1;color:var(--mute)}
+.fvb{grid-template-rows:auto minmax(0,1fr) auto}
+.fvl{overflow-y:auto;overscroll-behavior:contain;display:grid;gap:10px;align-content:start;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr))}
+.fvi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.fvi .use{min-height:76px;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;padding:10px 18px;background:var(--bg);color:var(--ink);border:1px solid var(--line);font-size:20px}
+.fvi .use:hover{border-color:var(--loc)}
+.fvi .use span{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--loc);font-size:22px}
+.fvi .del{min-width:64px;background:transparent;color:var(--mute);border:1px solid var(--line);font-size:22px;padding:0 10px}
+.fvi .del.ask{background:var(--warn);border-color:var(--warn);color:#fff;font-size:15px}
+.fvn{color:var(--mute);font-size:15px;margin:0}
+.fve{color:var(--mute);text-align:center;padding:40px 12px;border:1px dashed var(--line);border-radius:12px}
+@media(max-width:600px){.pkc{grid-template-columns:repeat(4,minmax(0,1fr));max-height:178px;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}.pkc button{min-height:54px;font-size:17px}.pkg{grid-template-columns:repeat(3,minmax(0,1fr))}.pkg button{min-height:58px;font-size:18px}.pkb{padding-inline:14px;gap:12px}.fvi .use{font-size:18px}}
+</style>
+<div id="pk" class="pk" hidden><div class="pkb" role="dialog" aria-modal="true" aria-labelledby="pkt">
+  <div class="pkh"><b id="pkt">選擇車站</b><button type="button" class="cls">關閉</button></div>
+  <input id="pkq" placeholder="搜尋站名，例如：精武" autocomplete="off">
+  <div class="pkc" id="pkc"></div>
+  <div class="pkg" id="pkg"></div>
+</div></div>
+<div id="fv" class="pk" hidden><div class="pkb fvb" role="dialog" aria-modal="true" aria-labelledby="fvt">
+  <div class="pkh"><b id="fvt">我的最愛</b><button type="button" class="cls">關閉</button></div>
+  <div class="fvl" id="fvl"></div>
+  <p class="fvn">點一組就帶入出發站、抵達站和時間並查詢，乘車日期用目前選的日期。存在這台裝置的瀏覽器裡。</p>
+</div></div>
+
+<section class="band"><div class="in">
+<style>
+h2{font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
+.lead{color:var(--mute);margin:0 0 10px}
+.stat{display:flex;align-items:flex-start;gap:8px;font-size:14px;padding:8px 10px 8px 12px;border-radius:8px;margin:0 0 14px;border:1px solid var(--line);background:var(--panel)}
+.stat .dot{width:10px;height:10px;border-radius:50%;flex:none;margin-top:6px;background:var(--mute)}
+.stat #stt{flex:1}
+.stat .why{display:block;font-size:13px;color:var(--mute);margin-top:2px}
+.stat.ok{background:light-dark(#e7f6ef,#0f2a20);border-color:light-dark(#9fd9bf,#1f5c44)}.stat.ok .dot{background:var(--fast)}
+.stat.bk{background:light-dark(#fff3e0,#33240c);border-color:light-dark(#f5c47a,#7a5418)}.stat.bk .dot{background:var(--mid)}
+.stat.old{background:light-dark(#eef0f3,#1b2232);border-color:light-dark(#c8ced8,#3a4660)}.stat.old .dot{background:light-dark(#7d8796,#8b96a8)}
+.stat.demo{background:light-dark(#fff8db,#2e2a10);border-color:light-dark(#ecd47a,#6b5d1c)}.stat.demo .dot{background:var(--mid)}
+.stat.ld .dot{background:var(--loc);animation:pl 1s infinite alternate}
+@keyframes pl{to{opacity:.25}}
+.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:4px;padding:1px 7px;margin-left:6px;white-space:nowrap}
+.t-fast{background:var(--fast);color:#fff}.t-turn{background:#ff8a00;color:#1d1200}.t-tight{background:light-dark(#fff1cc,#3a2e0a);color:light-dark(#7a4b00,#ffd27a);border:1px solid light-dark(#e8b84a,#8a6a1c)}
+.wn{display:block;margin-top:2px;font-size:13px;color:light-dark(#8a5300,#ffcf73)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:500;color:var(--mute);font-size:14px;border-bottom:1px solid var(--line);padding:8px 6px}
+td{border-bottom:1px solid var(--line);padding:10px 6px;vertical-align:top}
+tbody tr.opt{cursor:pointer}
+tbody tr.opt:hover{background:var(--panel)}
+tr.sel{background:var(--panel);box-shadow:inset 4px 0 0 var(--exp)}
+.cv{display:inline-block;width:1em;color:var(--mute);transition:transform .15s}
+tr.sel .cv{transform:rotate(90deg)}
+tr.det>td{padding:0 0 14px;background:var(--panel);box-shadow:inset 4px 0 0 var(--exp)}
+.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;border-radius:4px;color:#fff;padding:1px 7px;margin:2px 4px 2px 0;font-size:14px;white-space:nowrap}
+.via{color:var(--mute);font-size:13px}
+.empty{padding:28px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:12px}
+.show-s{display:none}
+.gt{padding:8px 16px 4px 20px}
+.ga{position:relative;height:18px;font-size:12px;color:var(--mute);margin-bottom:2px}
+.ga span{position:absolute;transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ga span:first-child{transform:none}.ga span:last-child{transform:translateX(-100%)}
+.gg{position:relative;padding:2px 0}
+.gg i.v{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.gr{position:relative;margin:2px 0 10px}
+.gl{display:flex;font-size:14px;line-height:1.4;min-height:20px}
+.gl>span{max-width:100%}
+.gl b{font-weight:700}
+.gl .tm{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.gl .chip{font-size:13px;margin:0 6px 0 0}
+.gl .tag{font-size:12px}
+.gk{position:relative;height:24px;margin-top:3px}
+.gb{position:absolute;top:0;bottom:0;border-radius:5px;font-style:normal;color:#fff;font-size:13px;font-weight:700;line-height:24px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;padding:0 4px;box-sizing:border-box;overflow:hidden}
+.gw{position:absolute;top:0;bottom:0;box-sizing:border-box;border:2px dashed var(--mute);border-radius:5px;background:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--mute) 18%,transparent) 5px 7px)}
+.gn{margin-top:2px;font-size:13px;color:light-dark(#8a5300,#ffcf73)}
+.gtn{color:light-dark(#b45300,#ffad5c);font-weight:700}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:18px;height:10px;border-radius:3px;margin-right:4px;vertical-align:middle;box-sizing:border-box}
+.legend i.w{border:2px dashed var(--mute)}
+@media(max-width:700px){.hide-s{display:none}}
+@media(max-width:600px){table{font-size:14px}th,td{padding:8px 4px}#tb .t-fast{display:table;margin:4px 0 0}.show-s{display:block!important}.gt{padding:6px 10px 4px 14px}.gl{font-size:13px}}
+</style>
+  <div id="pick"></div>
+  <div class="stat ld" id="st"><span class="dot" aria-hidden="true"></span><span id="stt">準備中…</span></div>
+  <div class="scroll"><table id="tb"></table></div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').trim().replace(/臺/g,'台').replace(/車站$|站$/,'');
+const fm=m=>{m=Math.round(m);const d=m>=1440?'+1 ':'';m%=1440;return d+String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const dur=m=>(m>=60?(m/60|0)+' 小時 ':'')+(m%60)+' 分';
+const pt=s=>{if(!s)return null;const a=String(s).split(':');return +a[0]*60+ +a[1]};
+const ODS={'110':'自強','111':'莒光','112':'復興','1131':'區間車','1132':'區間快','114':'普快'};
+const odsType=c=>{c=String(c||'');return ODS[c]||ODS[c.slice(0,3)]||'列車'};
+const kind=n=>/區間快/.test(n)?'#14a0a0':/區間|普快/.test(n)?'var(--loc)':/莒光|復興/.test(n)?'var(--mid)':'var(--exp)';
+
+let names={};
+// ---------- build compact DB: {date, demo, st:[name], tr:[{no,ty,dir,s:[[si,arr,dep]]}]}
+function compact(trains,date,demo){
+  const st=[],idx={};
+  const sid=n=>{n=norm(n);if(!(n in idx)){idx[n]=st.length;st.push(n)}return idx[n]};
+  const tr=[];
+  for(const t of trains){
+    let prev=-1,off=0;const s=[];
+    for(const p of t.stops){
+      let a=p.arr??p.dep,d=p.dep??p.arr;if(a==null)continue;
+      a+=off;d+=off;if(a<prev){off+=1440;a+=1440;d+=1440}if(d<a)d+=1440;prev=d;
+      s.push([sid(p.name),a,d]);
+    }
+    if(s.length>1)tr.push({no:String(t.no),ty:t.ty,dir:t.dir,sd:t.sd??127,s});
+  }
+  return {date,demo,st,tr};
+}
+// ServiceDay {Monday:1,...} -> bitmask, bit 0 = Sunday
+const WD=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const sdMask=o=>{if(!o||typeof o!=='object')return 127;let m=0;WD.forEach((d,i)=>{if(+o[d])m|=1<<i});return m||127};
+function parse(j){
+  const out=[];let date='';
+  const nm=o=>typeof o==='object'&&o?(o.Zh_tw||o.zh_tw||o.En||''):o||'';
+  // station list files
+  const arr=Array.isArray(j)?j:(j.Stations||j.StationList||null);
+  if(arr&&arr.length&&(arr[0].StationID||arr[0].stationCode||arr[0].StationCode)&&!arr[0].StopTimes){
+    for(const s of arr){const id=s.StationID||s.stationCode||s.StationCode;const n=nm(s.StationName)||s.stationName||s.name;if(id&&n)names[id]=n}
+    return {stations:arr.length};
+  }
+  const list=j.TrainTimetables||j.TrainInfos||(Array.isArray(j)?j:null);
+  if(!list)throw new Error('看不出這是哪種時刻表格式');
+  date=j.TrainDate||'';let general=false;
+  for(let t of list){
+    if(t.GeneralTimetable)t=t.GeneralTimetable;
+    if(t.StopTimes){
+      const i=t.TrainInfo||t.DailyTrainInfo||t.GeneralTrainInfo||{};date=date||t.TrainDate||'';
+      if(t.ServiceDay||t.GeneralTrainInfo)general=true;
+      out.push({no:i.TrainNo,ty:nm(i.TrainTypeName)||'列車',dir:i.Direction,sd:sdMask(t.ServiceDay),
+        stops:t.StopTimes.map(p=>({name:nm(p.StationName)||names[p.StationID]||p.StationID,arr:pt(p.ArrivalTime),dep:pt(p.DepartureTime)}))});
+    }else if(t.TimeInfos){
+      out.push({no:t.Train,ty:odsType(t.CarClass),dir:t.LineDir!=null?+t.LineDir:undefined,
+        stops:[...t.TimeInfos].sort((a,b)=>+a.Order - +b.Order).map(p=>({name:names[p.Station]||p.Station,arr:pt(p.ARRTime),dep:pt(p.DEPTime)}))});
+    }
+  }
+  if(!out.length)throw new Error('檔案裡沒有找到車次');
+  return {trains:out,date:general?'':String(date).slice(0,10),general,upd:String(j.UpdateTime||j.SrcUpdateTime||j.EffectiveDate||'')};
+}
+// ---------- fictional demo network (clearly labelled)
+function demo(){
+  const T=[];const add=(no,ty,dir,start,seq)=>T.push({no,ty,dir,stops:seq.map(([n,m])=>({name:n,arr:start+m,dep:start+m+(m?1:0)}))});
+  let n=101;
+  for(let h=6*60+30;h<=21*60;h+=30)add('示範'+(n++),'自強',0,h,[['新竹',0],['苗栗',25],['豐原',52],['台中',65],['新烏日',73]]);
+  n=501;for(let h=6*60;h<=20*60;h+=60)add('示範'+(n++),'區間車',0,h,[['新竹',0],['竹南',14],['苗栗',32],['豐原',70],['潭子',77],['太原',84],['精武',89],['台中',94]]);
+  n=701;for(let h=6*60+20;h<=22*60;h+=30)add('示範'+(n++),'區間車',0,h,[['豐原',0],['潭子',7],['太原',14],['精武',19],['台中',24],['新烏日',33]]);
+  n=902;for(let h=6*60+12;h<=22*60;h+=30)add('示範'+(n+=2),'區間車',1,h,[['新烏日',0],['台中',9],['精武',13],['太原',18],['潭子',25],['豐原',32]]);
+  return compact(T,'',true);
+}
+// ---------- search: round-based connection scan
+function lb(t){let l=0,h=C.length;while(l<h){const m=l+h>>1;C[m][0]<t?l=m+1:h=m}return l}
+function scan(o,dst,t0,K,xf){
+  const N=DB.st.length,A=[],P=[],start=lb(t0);
+  for(let r=0;r<=K;r++){
+    const a=new Float64Array(N).fill(1e9),p=new Array(N),bd=new Map();
+    for(let i=start;i<C.length;i++){
+      const [dep,arr,f,to,ti]=C[i];
+      if(dep>t0+720)break;
+      let b=bd.get(ti);
+      if(!b){
+        if(r===0){if(f===o)b={s:f,dep,q:-1}}
+        else{let best=1e9,q=-1;for(let k=0;k<r;k++)if(A[k][f]<best){best=A[k][f];q=k}
+          if(q>=0&&P[q][f].ti!==ti&&best+xf<=dep)b={s:f,dep,q}}
+        if(b)bd.set(ti,b);
+      }
+      if(b&&arr<a[to]){a[to]=arr;p[to]={ti,s:b.s,dep:b.dep,q:b.q}}
+    }
+    A.push(a);P.push(p);
+  }
+  const js=[];
+  for(let r=0;r<=K;r++){
+    if(A[r][dst]>=1e9)continue;
+    const legs=[];let s=dst,q=r;
+    while(q>=0){const p=P[q][s];legs.unshift({ti:p.ti,from:p.s,to:s,dep:p.dep,arr:A[q][s]});s=p.s;q=p.q}
+    js.push(legs);
+  }
+  return js;
+}
+function search(o,d,t0,K,xf){
+  const all=new Map();let t=t0;
+  for(let it=0;it<60&&t<t0+600;it++){
+    const js=scan(o,d,t,K,xf);if(!js.length)break;
+    let nx=1e9;
+    for(const L of js){const key=L.map(l=>l.ti+'@'+l.from).join('|');
+      if(!all.has(key))all.set(key,{L,dep:L[0].dep,arr:L.at(-1).arr,x:L.length-1});nx=Math.min(nx,L[0].dep)}
+    t=nx+1;
+  }
+  let v=[...all.values()];
+  v=v.filter(j=>!v.some(k=>k!==j&&k.dep>=j.dep&&k.arr<=j.arr&&k.x<=j.x&&(k.dep>j.dep||k.arr<j.arr||k.x<j.x)));
+  v.sort((a,b)=>a.dep-b.dep||a.arr-b.arr);
+  for(const j of v){j.turn=-1;for(let i=1;i<j.L.length;i++){const a=DB.tr[j.L[i-1].ti].dir,b=DB.tr[j.L[i].ti].dir;if(a!=null&&b!=null&&a!==b)j.turn=i}}
+  return v.slice(0,14);
+}
+
+// ---------- storage helpers
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}},del:k=>{try{localStorage.removeItem(k)}catch(e){}},keys:()=>{try{return Object.keys(localStorage)}catch(e){return[]}}};
+const lsj=k=>{try{return JSON.parse(ls.get(k)||'null')}catch(e){return null}};
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const todayS=()=>ymd(new Date());
+const nowHM=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const hm=ts=>{const d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const md=s=>{const [,m,d]=s.split('-');return +m+'/'+ +d};
+const daysAhead=s=>{const [y,m,d]=s.split('-').map(Number);const t=new Date();return Math.round((new Date(y,m-1,d)-new Date(t.getFullYear(),t.getMonth(),t.getDate()))/864e5)};
+// 有效期限：當天 5 分鐘、1–3 天後 12 小時、4 天以後 1 天
+const ttl=s=>{const n=daysAhead(s);return n<=0?5*6e4:n<=3?12*36e5:24*36e5};
+const GEN_TTL=3*864e5;
+// remove past dates and the old single-file cache
+function cleanup(){
+  const t=todayS();
+  for(const k of ls.keys())if(k.startsWith('tra-day:')&&k.slice(8)<t)ls.del(k);
+  ['tra-db','tra-chk','tra-cid','tra-csec'].forEach(ls.del);
+}
+// save; when storage is full, drop the oldest downloaded days first
+function store(key,obj){
+  const s=JSON.stringify(obj);
+  for(let i=0;i<12;i++){
+    if(ls.set(key,s))return true;
+    const days=ls.keys().filter(k=>k.startsWith('tra-day:')&&k!==key).map(k=>[k,(lsj(k)||{}).at||0]).sort((a,b)=>a[1]-b[1]);
+    if(!days.length)return false;ls.del(days[0][0]);
+  }
+  return false;
+}
+// ---------- TDX download
+const API='https://tdx.transportdata.tw/api/basic/v3/Rail/TRA/';
+const DAYURL=s=>API+'DailyTrainTimetable/TrainDate/'+s+'?%24format=JSON';
+const GENURL=API+'GeneralTrainTimetable?%24format=JSON';
+async function grab(url){
+  let r;
+  try{r=await fetch(url)}
+  catch(e){if(e instanceof TypeError){const x=new Error('無法連到 TDX');x.net=true;throw x}throw e}
+  if(r.status===429)throw new Error('這個網路今天的下載次數已用完，換個網路（例如 Wi‑Fi 改成行動數據）就能繼續查');
+  if(r.status===401||r.status===403)throw new Error('TDX 拒絕存取（'+r.status+'）');
+  if(!r.ok)throw new Error('TDX 回應 '+r.status);
+  let p;try{p=parse(await r.json())}catch(e){throw new Error('TDX 尚未提供這一天的時刻表')}
+  const db=compact(p.trains,p.date,false);db.general=p.general;db.upd=p.upd;return db;
+}
+const MEM={};
+let dbSeq=0;
+const tag=(db,id)=>{if(db&&!db.id)db.id=++dbSeq;return db};
+function cached(key){if(MEM[key])return MEM[key];const c=lsj(key);if(c&&c.db&&c.db.tr){tag(c.db);MEM[key]=c}return MEM[key]||null}
+function put(key,db){const c={at:Date.now(),db:tag(db)};MEM[key]=c;store(key,c);return c}
+// main: daily timetable of the date first; general timetable as backup (downloaded once, refreshed every 3 days)
+async function getData(date){
+  const dk='tra-day:'+date,day=cached(dk),gen=cached('tra-gen'),now=Date.now();
+  const needDay=!day||now-day.at>=ttl(date),needGen=!gen||now-gen.at>=GEN_TTL;
+  if(!needDay&&!needGen)return {db:day.db,kind:'day',at:day.at,date};
+  const [rd,rg]=await Promise.allSettled([needDay?grab(DAYURL(date)):null,needGen?grab(GENURL):null]);
+  let g=gen;if(needGen&&rg.status==='fulfilled'&&rg.value)g=put('tra-gen',rg.value);
+  if(!needDay)return {db:day.db,kind:'day',at:day.at,date};
+  if(rd.status==='fulfilled'&&rd.value){const c=put(dk,rd.value);return {db:c.db,kind:'day',at:c.at,date}}
+  const err=rd.reason||new Error('下載失敗');
+  if(day)return {db:day.db,kind:'old',at:day.at,date,why:err.message};
+  if(g)return {db:g.db,kind:'gen',at:g.at,date,why:err.message};
+  if(err.net)return {db:tag(DEMO),kind:'demo',date,why:err.message};
+  return {db:null,kind:'none',date,why:err.message};
+}
+const DEMO=demo();
+// ---------- status line
+function status(r){
+  const el=$('st'),t=$('stt');el.className='stat '+(r.kind==='day'?'ok':r.kind==='gen'?'bk':r.kind==='old'?'old':r.kind==='demo'?'demo':r.kind==='ld'?'ld':'old');
+  const d=md(r.date);
+  const [main,why]=r.kind==='ld'?[`正在下載 ${d} 時刻表…`]
+   :r.kind==='day'?[`${d} 當日時刻表 · ${hm(r.at)} 更新`]
+   :r.kind==='gen'?[`定期時刻表（備用）· 未包含臨時停駛與加開`,`${d} 當日時刻表抓不到：${r.why}`]
+   :r.kind==='old'?[`使用 ${hm(r.at)} 下載的 ${d} 當日時刻表，可能不是最新`,r.why]
+   :r.kind==='demo'?['示範資料（虛構車次）',`${r.why}。在 Claude 網頁中會被擋，請用下載的 HTML 檔以瀏覽器開啟`]
+   :[`無法取得 ${d} 時刻表`,r.why];
+  t.innerHTML=esc(main)+(why?`<span class="why">${esc(why)}</span>`:'');
+}
+// ---------- search + render
+let DB=null,C=null,prepKey='',res=[],sel=-1,qseq=0;
+function wday(){const v=$('dt').value;if(!v)return new Date().getDay();const [y,m,d]=v.split('-').map(Number);return new Date(y,m-1,d).getDay()}
+function prep(){const w=wday(),k=DB.id+'/'+w;if(k===prepKey&&C)return;prepKey=k;C=[];DB.tr.forEach((t,ti)=>{if(!((t.sd??127)&(1<<w)))return;for(let i=0;i+1<t.s.length;i++)C.push([t.s[i][2],t.s[i+1][1],t.s[i][0],t.s[i+1][0],ti])});C.sort((a,b)=>a[0]-b[0])}
+const chip=l=>{const t=DB.tr[l.ti];return `<span class="chip" style="background:${kind(t.ty)}">${esc(t.ty)} ${esc(t.no)}</span>`};
+function table(){
+  if(!res.length){$('tb').innerHTML='';return}
+  const fast=Math.min(...res.map(j=>j.arr));
+  $('tb').innerHTML=`<thead><tr><th>出發</th><th>抵達</th><th class="hide-s">行車</th><th class="hide-s">轉乘</th><th>車次</th></tr></thead><tbody>`+
+  res.map((j,i)=>`<tr data-i="${i}" class="opt${i===sel?' sel':''}" tabindex="0" aria-expanded="${i===sel}"><td class="n"><span class="cv" aria-hidden="true">▸</span>${fm(j.dep)}</td><td class="n"><b>${fm(j.arr)}</b>${j.arr===fast?'<span class="tag t-fast">最早到</span>':''}<div class="via show-s">${dur(j.arr-j.dep)}</div></td><td class="n hide-s">${dur(j.arr-j.dep)}</td><td class="n hide-s">${j.x} 次</td><td>${j.L.map(chip).join('')}${j.turn>0?'<span class="tag t-turn">坐過頭折返</span>':''}${tight(j)?'<span class="tag t-tight" title="轉乘間隔不到 20 分鐘，前車誤點趕不上時，後段車票不適用退費">⚠ 轉乘不到 20 分</span>':''}<div class="via">${j.L.slice(0,-1).map(l=>esc(DB.st[l.to])+' 轉').join('、')||'直達'}</div></td></tr>`
+   +(i===sel?`<tr class="det"><td colspan="5">${gantt(j)}</td></tr>`:'')).join('')+'</tbody>';
+  layoutGantt();
+  if(!gro){gro=new ResizeObserver(()=>layoutGantt());gro.observe($('tb'))}
+}
+const tight=j=>j.L.some((l,i)=>i&&l.dep-j.L[i-1].arr<20);
+// Gantt: one chart; each segment = a text line, then its bar. Widths follow time, except a bar too short
+// for its train number is widened to fit, and that extra width is taken proportionally from the others.
+function gantt(j){
+  const segs=[],used=new Map();let wait=false,tight=false;
+  j.L.forEach((l,i)=>{
+    if(i){const pv=j.L[i-1],w=l.dep-pv.arr;wait=true;if(w<20)tight=true;
+      segs.push({d:w,min:14,label:`<b>${esc(DB.st[l.from])}</b> 候車<span class="tm">（${w} 分）</span>`,bar:'<i class="gw"></i>'})}
+    const t=DB.tr[l.ti],no=String(t.no);used.set(t.ty,kind(t.ty));
+    segs.push({d:l.arr-l.dep,min:no.length*9+16,label:`<b>${esc(DB.st[l.from])}</b><span class="tm">（${fm(l.dep)}）</span> → <b>${esc(DB.st[l.to])}</b><span class="tm">（${fm(l.arr)}）</span>`,
+      bar:`<i class="gb" style="background:${kind(t.ty)}" title="${esc(t.ty)} ${esc(no)}">${esc(no)}</i>`});
+  });
+  const leg=[...used].map(([n,c])=>`<span><i style="background:${c}"></i>${esc(n)}</span>`).join('')+(wait?'<span><i class="w"></i>候車</span>':'');
+  return `<div class="gt"><div class="gg">${segs.map(s=>`<div class="gr" data-d="${s.d}" data-min="${s.min}"><div class="gl"><span>${s.label}</span></div><div class="gk">${s.bar}</div></div>`).join('')}</div><div class="legend">${leg}</div>${j.turn>0?`<div class="gn gtn">↩ 坐過頭折返，在${esc(DB.st[j.L[j.turn].from])}注意乘車月台</div>`:''}${tight?'<div class="gn">⚠ 轉乘不到 20 分，誤點無法退後段票</div>':''}</div>`;
+}
+// widths: start from time share; any bar under its minimum is fixed at the minimum, the rest share what is left
+function layoutGantt(){
+  const g=document.querySelector('#tb .gg');if(!g)return;
+  const W=g.clientWidth;if(!W)return;
+  const rows=[...g.querySelectorAll('.gr')],d=rows.map(r=>Math.max(0,+r.dataset.d)),mn=rows.map(r=>+r.dataset.min);
+  const fixed=new Array(rows.length).fill(false);let w=[];
+  for(let k=0;k<rows.length;k++){
+    const free=W-mn.reduce((a,m,i)=>a+(fixed[i]?m:0),0),tot=d.reduce((a,x,i)=>a+(fixed[i]?0:x),0)||1;
+    w=d.map((x,i)=>fixed[i]?mn[i]:x/tot*free);
+    let ch=false;w.forEach((x,i)=>{if(!fixed[i]&&x<mn[i]){fixed[i]=true;ch=true}});
+    if(!ch)break;
+  }
+  const sum=w.reduce((a,b)=>a+b,0),sc=sum>W?W/sum:1;let x=0;
+  rows.forEach((r,i)=>{
+    const L=x/W*100,E=(x+w[i]*sc)/W*100;x+=w[i]*sc;
+    const lab=r.querySelector('.gl'),bar=r.querySelector('.gk>i');
+    if(L<50){lab.style.cssText=`padding-left:${L.toFixed(2)}%`}else{lab.style.cssText=`justify-content:flex-end;text-align:right;padding-right:${(100-E).toFixed(2)}%`}
+    bar.style.left=L.toFixed(2)+'%';bar.style.width=(E-L).toFixed(2)+'%';
+  });
+}
+let gro=null;
+function head(msg){$('pick').innerHTML=msg}
+function compute(){
+  if(!DB){res=[];head('');table();return}
+  prep();
+  const o=DB.st.indexOf(norm($('o').value)),d=DB.st.indexOf(norm($('d').value));
+  if(o<0||d<0){res=[];head(`<div class="empty">目前的時刻表找不到「${esc(o<0?$('o').value:$('d').value)}」這一站。</div>`);table();return}
+  if(o===d){res=[];head('<div class="empty">出發站與抵達站相同。</div>');table();return}
+  res=search(o,d,pt($('t').value)||0,+$('k').value,+$('x').value);
+  if(!res.length){head(`<h2>${esc(DB.st[o])} → ${esc(DB.st[d])}</h2><div class="empty">${fm(pt($('t').value)||0)} 之後找不到可到達的班次，試試更早的時間或放寬轉乘次數。</div>`);table();return}
+  const f=Math.min(...res.map(j=>j.arr));sel=Math.max(0,res.findIndex(j=>j.arr===f));
+  head(`<h2>${esc(DB.st[o])} → ${esc(DB.st[d])}</h2><p class="lead">${md($('dt').value)} ${fm(pt($('t').value)||0)} 之後共 ${res.length} 個方案，點一列展開轉乘明細。</p>`);
+  table();
+}
+const PEND={};
+async function query(){
+  const my=++qseq,date=$('dt').value||todayS();
+  cleanup();
+  const ready=MEM['tra-day:'+date]&&Date.now()-MEM['tra-day:'+date].at<ttl(date)&&MEM['tra-gen']&&Date.now()-MEM['tra-gen'].at<GEN_TTL;
+  if(!ready){status({kind:'ld',date});$('go').disabled=true}
+  let r;try{r=await (PEND[date]||(PEND[date]=getData(date).finally(()=>delete PEND[date])))}catch(e){r={db:null,kind:'none',date,why:e.message}}
+  if(my!==qseq)return;
+  $('go').disabled=false;
+  status(r);DB=r.db;if(DB&&DB.id==null)tag(DB);C=null;
+  compute();
+}
+// ---------- favourites: {o,d,t}
+const favs=()=>{const a=lsj('tra-fav');return Array.isArray(a)?a.filter(f=>f&&f.o&&f.d&&f.t):[]};
+const cur=()=>({o:norm($('o').value),d:norm($('d').value),t:$('t').value});
+const same=(a,b)=>a.o===b.o&&a.d===b.d&&a.t===b.t;
+let tt=null;
+function toast(m){const e=$('toast');e.textContent=m;clearTimeout(tt);tt=setTimeout(()=>e.textContent='',3500)}
+function starUI(){const on=favs().some(f=>same(f,cur()));const s=$('star');s.classList.toggle('on',on);s.textContent=on?'★':'☆';s.setAttribute('aria-label',on?'已在我的最愛':'加入最愛');s.title=on?'已在我的最愛':'加入最愛'}
+$('star').onclick=()=>{
+  const c=cur();if(!c.t){toast('請先設定出發時間');return}
+  const a=favs();if(a.some(f=>same(f,c))){toast('這組已在我的最愛，可在「我的最愛」裡刪除');return}
+  a.push(c);a.sort((x,y)=>x.t.localeCompare(y.t));
+  toast(ls.set('tra-fav',JSON.stringify(a))?`已加入我的最愛：${c.o} → ${c.d} ${c.t}`:'無法儲存（瀏覽器不允許存資料）');starUI();
+};
+function fvDraw(){
+  const a=favs();
+  $('fvl').innerHTML=a.length?a.map((f,i)=>`<div class="fvi"><button type="button" class="use" data-i="${i}"><b>${esc(f.o)} → ${esc(f.d)}</b><span>${esc(f.t)}</span></button><button type="button" class="del" data-i="${i}" aria-label="刪除 ${esc(f.o)} 到 ${esc(f.d)} ${esc(f.t)}">×</button></div>`).join('')
+   :'<div class="fve">還沒有我的最愛。<br>設定好出發站、抵達站和出發時間後，按出發時間旁的 ☆ 就能加入。</div>';
+}
+$('fvl').addEventListener('click',e=>{
+  const u=e.target.closest('.use'),x=e.target.closest('.del'),a=favs();
+  if(u){const f=a[+u.dataset.i];if(!f)return;$('o').value=f.o;$('d').value=f.d;setT(f.t);close($('fv'));starUI();query();return}
+  if(x){
+    if(!x.classList.contains('ask')){$('fvl').querySelectorAll('.del.ask').forEach(b=>{b.classList.remove('ask');b.textContent='×'});x.classList.add('ask');x.textContent='確定刪除';setTimeout(()=>{if(x.isConnected){x.classList.remove('ask');x.textContent='×'}},4000);return}
+    a.splice(+x.dataset.i,1);ls.set('tra-fav',JSON.stringify(a));fvDraw();starUI();
+  }
+});
+// ---------- sheets (station picker, favourites): lock the page behind
+let lockY=0,opened=null,opener=null;
+function lock(on){
+  const b=document.body,h=document.documentElement;
+  if(on){lockY=scrollY;h.classList.add('lock');Object.assign(b.style,{position:'fixed',top:-lockY+'px',left:'0',right:'0'})}
+  else{h.classList.remove('lock');Object.assign(b.style,{position:'',top:'',left:'',right:''});scrollTo(0,lockY)}
+}
+function open(sh,from){if(opened)close(opened);opened=sh;opener=from;lock(true);sh.hidden=false}
+function close(sh){if(!sh||sh.hidden)return;sh.hidden=true;opened=null;lock(false);if(opener)opener.focus({preventScroll:true});opener=null}
+document.querySelectorAll('.pk').forEach(sh=>{
+  sh.querySelector('.cls').onclick=()=>close(sh);
+  sh.addEventListener('click',e=>{if(e.target===sh)close(sh)});
+  sh.addEventListener('touchmove',e=>{if(!e.target.closest('.pkg,.pkc,.fvl'))e.preventDefault()},{passive:false});
+  sh.addEventListener('wheel',e=>{const g=e.target.closest('.pkg,.pkc,.fvl');if(!g||g.scrollHeight<=g.clientHeight)e.preventDefault()},{passive:false});
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(opened)close(opened);else if(!$('tip').hidden)tipShow(false)}});
+$('favb').onclick=()=>{fvDraw();open($('fv'),$('favb'))};
+// ---------- station picker
+// county groups exactly as on the TRA timetable page (a station may appear in several groups)
+const CTY=[{"c": "基隆市", "s": ["基隆", "三坑", "七堵", "百福", "八堵", "暖暖"]}, {"c": "新北市", "s": ["七堵", "百福", "五堵", "汐止", "汐科", "南港", "松山", "臺北", "萬華", "板橋", "浮洲", "樹林", "南樹林", "山佳", "鶯歌", "鳳鳴", "八堵", "暖暖", "四腳亭", "瑞芳", "猴硐", "三貂嶺", "牡丹", "雙溪", "貢寮", "福隆"]}, {"c": "新北市(平溪/深澳線)", "s": ["猴硐", "牡丹", "雙溪", "貢寮", "福隆", "瑞芳", "海科館", "八斗子", "三貂嶺", "大華", "十分", "望古", "嶺腳", "平溪", "菁桐"]}, {"c": "臺北市", "s": ["南港", "松山", "臺北", "萬華"]}, {"c": "桃園市", "s": ["桃園", "內壢", "中壢", "平鎮", "埔心", "楊梅", "富岡", "新富"]}, {"c": "新竹縣市(內灣/六家線)", "s": ["新竹", "北新竹", "千甲", "新莊", "上員", "榮華", "竹東", "橫山", "九讚頭", "合興", "富貴", "內灣", "竹中", "六家"]}, {"c": "新竹縣市", "s": ["北湖", "湖口", "新豐", "竹北", "北新竹", "新竹", "三姓橋", "香山"]}, {"c": "苗栗縣", "s": ["談文", "大山", "後龍", "龍港", "白沙屯", "新埔", "通霄", "苑裡", "崎頂", "竹南", "造橋", "豐富", "苗栗", "南勢", "銅鑼", "三義"]}, {"c": "臺中市", "s": ["日南", "大甲", "臺中港", "清水", "沙鹿", "龍井", "大肚", "泰安", "后里", "豐原", "栗林", "潭子", "頭家厝", "松竹", "太原", "精武", "臺中", "五權", "大慶", "烏日", "新烏日", "成功", "追分"]}, {"c": "彰化縣", "s": ["彰化", "花壇", "大村", "員林", "永靖", "社頭", "田中", "二水", "源泉"]}, {"c": "南投縣(集集線)", "s": ["源泉", "濁水", "龍泉", "集集", "水里", "車埕"]}, {"c": "雲林縣", "s": ["林內", "石榴", "斗六", "斗南", "石龜"]}, {"c": "嘉義縣市", "s": ["大林", "民雄", "嘉北", "嘉義", "水上", "南靖"]}, {"c": "臺南市", "s": ["後壁", "新營", "柳營", "林鳳營", "隆田", "拔林", "善化", "南科", "新市", "永康", "大橋", "臺南", "保安", "仁德", "中洲", "長榮大學", "沙崙"]}, {"c": "高雄市", "s": ["大湖", "路竹", "岡山", "橋頭", "楠梓", "新左營", "左營", "內惟", "美術館", "鼓山", "三塊厝", "高雄", "民族", "科工館", "正義", "鳳山", "後庄", "九曲堂"]}, {"c": "屏東縣", "s": ["六塊厝", "屏東", "歸來", "麟洛", "西勢", "竹田", "潮州", "崁頂", "南州", "鎮安", "林邊", "佳冬", "東海", "枋寮", "加祿", "內獅", "枋山"]}, {"c": "臺東縣", "s": ["池上", "海端", "關山", "瑞和", "瑞源", "鹿野", "山里", "臺東", "康樂", "知本", "太麻里", "金崙", "瀧溪", "大武"]}, {"c": "花蓮縣", "s": ["和平", "和仁", "崇德", "新城", "景美", "北埔", "花蓮", "吉安", "志學", "平和", "壽豐", "豐田", "林榮新光", "南平", "鳳林", "萬榮", "光復", "大富", "富源", "瑞穗", "三民", "玉里", "東里", "東竹", "富里"]}, {"c": "宜蘭縣", "s": ["石城", "大里", "大溪", "龜山", "外澳", "頭城", "頂埔", "礁溪", "四城", "宜蘭", "二結", "中里", "羅東", "冬山", "永樂", "東澳", "南澳", "武塔", "漢本", "蘇澳新", "蘇澳"]}];
+const BIGC=new Set(['臺北市','新北市','新北市(平溪/深澳線)','桃園市','臺中市','臺南市','高雄市']);
+const BIGS=new Set('基隆 七堵 南港 松山 臺北 萬華 板橋 樹林 桃園 中壢 新竹 竹北 竹南 苗栗 豐原 大甲 沙鹿 臺中 新烏日 彰化 員林 二水 斗六 嘉義 新營 臺南 岡山 新左營 高雄 鳳山 屏東 潮州 枋寮 瑞芳 礁溪 宜蘭 羅東 蘇澳新 花蓮 玉里 池上 臺東 知本'.split(' ').map(x=>x.replace(/臺/g,'台')));
+const cityOf=n=>{n=norm(n);const f=cs=>cs.find(c=>c.s.some(s=>norm(s)===n));const x=f(CTY.filter(c=>!c.c.includes('(')))||f(CTY);return x?x.c:'其他'};
+let pkFor=null,pkCity='';
+function pkOpen(inp){
+  pkFor=inp;$('pkt').textContent=inp.id==='o'?'選擇出發站':'選擇抵達站';
+  pkCity=cityOf(inp.value);$('pkq').value='';open($('pk'),inp);pkDraw();
+  setTimeout(()=>{const c=$('pkg').querySelector('.cur');if(c)c.scrollIntoView({block:'nearest'})},0);
+}
+function pkDraw(){
+  const known=new Set(CTY.flatMap(c=>c.s.map(norm)));
+  const extra=(DB&&!DB.demo?DB.st:[]).filter(s=>!known.has(s));
+  const cities=CTY.slice();if(extra.length)cities.push({c:'其他',s:extra});
+  const q=norm($('pkq').value),cu=norm(pkFor?pkFor.value:'');
+  $('pkc').innerHTML=cities.map(c=>`<button type="button" data-c="${esc(c.c)}" class="${BIGC.has(c.c)?'hot ':''}${!q&&c.c===pkCity?'on':''}">${esc(c.c).replace('(','<small>(')+(c.c.includes('(')?'</small>':'')}</button>`).join('');
+  const btn=s=>{const n=norm(s);return `<button type="button" data-s="${esc(n)}" class="${BIGS.has(n)?'hot ':''}${n===cu?'cur':''}">${esc(n)}</button>`};
+  let html;
+  if(q){const hits=[...new Set(cities.flatMap(c=>c.s.map(norm).filter(s=>s.includes(q))))];
+    html=hits.length?hits.map(btn).join(''):'<div class="none">沒有符合的站名</div>'}
+  else{const c=cities.find(c=>c.c===pkCity)||cities[0];pkCity=c.c;html=`<div class="h">${esc(c.c)}・${c.s.length} 站</div>`+c.s.map(btn).join('')}
+  $('pkg').innerHTML=html;
+}
+['o','d'].forEach(id=>{const el=$(id);el.addEventListener('click',()=>pkOpen(el));el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '||e.key==='ArrowDown'){e.preventDefault();pkOpen(el)}})});
+$('pkc').addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(b){pkCity=b.dataset.c;$('pkq').value='';pkDraw()}});
+$('pkg').addEventListener('click',e=>{const b=e.target.closest('button[data-s]');if(b){pkFor.value=b.dataset.s;close($('pk'));starUI();query()}});
+$('pkq').addEventListener('input',pkDraw);
+// ---------- info tip
+function tipShow(on){$('tip').hidden=!on;$('info').setAttribute('aria-expanded',on)}
+$('info').onclick=e=>{e.stopPropagation();tipShow($('tip').hidden)};
+document.addEventListener('click',e=>{if(!$('tip').hidden&&!e.target.closest('#tip,#info'))tipShow(false)});
+// ---------- departure time: native picker, shown as 24-hour HH:MM
+function showT(){$('tv').textContent=$('t').value||'--:--'}
+function setT(v){$('t').value=v;showT()}
+$('t').addEventListener('input',()=>{showT();starUI()});
+$('t').addEventListener('change',()=>{showT();starUI()});
+$('t').addEventListener('click',()=>{try{$('t').showPicker()}catch(e){}});
+// ---------- wire up
+$('dt').value=todayS();$('dt').min=todayS();setT(nowHM());
+$('dt').onchange=query;
+$('f').addEventListener('submit',e=>{e.preventDefault();query()});
+$('sw').onclick=()=>{const a=$('o').value;$('o').value=$('d').value;$('d').value=a;starUI();query()};
+const tog=tr=>{const i=+tr.dataset.i;sel=sel===i?-1:i;table();const r=$('tb').querySelector(`tr[data-i="${i}"]`);if(r)r.focus({preventScroll:true})};
+$('tb').addEventListener('click',e=>{const tr=e.target.closest('tr.opt');if(tr)tog(tr)});
+$('tb').addEventListener('keydown',e=>{const tr=e.target.closest('tr.opt');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();tog(tr)}});
+starUI();
+query();
+}
+</script>
+
+<script>if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
+</body>
+</html>
