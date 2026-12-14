@@ -56,6 +56,12 @@ label{display:grid;gap:4px;font-size:14px;font-weight:500}
 .top input,.top select{background:#fff;color:#0d1b2e;width:100%}
 .fg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px;gap:12px 8px;align-items:end}
 .fg input:not([type=hidden]),.fg select{height:48px}
+.ty{grid-column:1/-1;border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px;font-size:14px;font-weight:500}
+.ty legend{padding:0;margin-bottom:4px;font-size:14px;font-weight:500}
+.ty label{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px 0 10px;border:1px solid rgba(255,255,255,.45);border-radius:20px;cursor:pointer;font-size:15px;user-select:none}
+.ty label:has(input:checked){background:#fff;color:#0d1b2e;border-color:#fff}
+.ty input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--band)}
+.ty i{width:10px;height:10px;border-radius:50%;flex:none}
 .fg .sw,.fg .star{width:32px;height:32px;min-height:32px;margin-bottom:7px;border-radius:6px}
 .r4{display:flex;justify-content:center;padding-top:4px}
 .tw{position:relative;display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 12px;background:#fff;color:#0d1b2e;border-radius:8px;cursor:pointer}
@@ -89,8 +95,9 @@ label{display:grid;gap:4px;font-size:14px;font-weight:500}
       <label>出發時間<span class="tw"><span class="tv" id="tv" aria-hidden="true">--:--</span><svg class="tc" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 6v4.3l2.8 1.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><input id="t" type="time"></span></label>
       <button type="button" class="star" id="star" aria-label="加入最愛" title="加入最愛">☆</button>
       <label>轉乘所需時間<select id="x"><option value="3">3 分鐘</option><option value="5" selected>5 分鐘</option><option value="10">10 分鐘</option><option value="15">15 分鐘</option><option value="20">20 分鐘</option></select></label>
-      <label>最多轉乘<select id="k"><option value="1">1 次</option><option value="2" selected>2 次</option><option value="3">3 次</option></select></label>
+      <label>最多轉乘<select id="k"><option value="0">0 次（直達）</option><option value="1">1 次</option><option value="2" selected>2 次</option><option value="3">3 次</option></select></label>
       <span aria-hidden="true"></span>
+      <fieldset class="ty" id="ty"><legend>車種</legend></fieldset>
     </div>
     <div class="r4"><button class="go" id="go">查詢</button></div>
   </form>
@@ -394,8 +401,12 @@ function status(r){
 }
 // ---------- search + render
 let DB=null,C=null,prepKey='',res=[],sel=-1,qseq=0;
+// train categories for the checkboxes (default: all on, remembered on this device)
+const CATS=[['自強','var(--exp)'],['莒光','var(--mid)'],['復興','var(--mid)'],['區間快','#14a0a0'],['區間車','var(--loc)'],['普快','var(--loc)']];
+const cat=n=>/區間快/.test(n)?'區間快':/區間/.test(n)?'區間車':/普快/.test(n)?'普快':/莒光/.test(n)?'莒光':/復興/.test(n)?'復興':'自強';
+const tyOn=()=>new Set([...document.querySelectorAll('#ty input:checked')].map(i=>i.value));
 function wday(){const v=$('dt').value;if(!v)return new Date().getDay();const [y,m,d]=v.split('-').map(Number);return new Date(y,m-1,d).getDay()}
-function prep(){const w=wday(),k=DB.id+'/'+w;if(k===prepKey&&C)return;prepKey=k;C=[];DB.tr.forEach((t,ti)=>{if(!((t.sd??127)&(1<<w)))return;for(let i=0;i+1<t.s.length;i++)C.push([t.s[i][2],t.s[i+1][1],t.s[i][0],t.s[i+1][0],ti])});C.sort((a,b)=>a[0]-b[0])}
+function prep(){const w=wday(),on=tyOn(),k=DB.id+'/'+w+'/'+[...on].join(',');if(k===prepKey&&C)return;prepKey=k;C=[];DB.tr.forEach((t,ti)=>{if(!((t.sd??127)&(1<<w)))return;if(!on.has(cat(t.ty)))return;for(let i=0;i+1<t.s.length;i++)C.push([t.s[i][2],t.s[i+1][1],t.s[i][0],t.s[i+1][0],ti])});C.sort((a,b)=>a[0]-b[0])}
 const chip=l=>{const t=DB.tr[l.ti];return `<span class="chip" style="background:${kind(t.ty)}">${esc(t.ty)} ${esc(t.no)}</span>`};
 function table(){
   if(!res.length){$('tb').innerHTML='';return}
@@ -450,7 +461,7 @@ function compute(){
   if(o<0||d<0){res=[];head(`<div class="empty">目前的時刻表找不到「${esc(o<0?$('o').value:$('d').value)}」這一站。</div>`);table();return}
   if(o===d){res=[];head('<div class="empty">出發站與抵達站相同。</div>');table();return}
   res=search(o,d,pt($('t').value)||0,+$('k').value,+$('x').value);
-  if(!res.length){head(`<h2>${esc(DB.st[o])} → ${esc(DB.st[d])}</h2><div class="empty">${fm(pt($('t').value)||0)} 之後找不到可到達的班次，試試更早的時間或放寬轉乘次數。</div>`);table();return}
+  if(!res.length){head(`<h2>${esc(DB.st[o])} → ${esc(DB.st[d])}</h2><div class="empty">${fm(pt($('t').value)||0)} 之後找不到可到達的班次，試試更早的時間、放寬轉乘次數，或多勾幾種車種。</div>`);table();return}
   const f=Math.min(...res.map(j=>j.arr));sel=Math.max(0,res.findIndex(j=>j.arr===f));
   head(`<h2>${esc(DB.st[o])} → ${esc(DB.st[d])}</h2><p class="lead">${md($('dt').value)} ${fm(pt($('t').value)||0)} 之後共 ${res.length} 個方案，點一列展開轉乘明細。</p>`);
   table();
@@ -473,10 +484,11 @@ const cur=()=>({o:norm($('o').value),d:norm($('d').value),t:$('t').value});
 const same=(a,b)=>a.o===b.o&&a.d===b.d&&a.t===b.t;
 let tt=null;
 function toast(m){const e=$('toast');e.textContent=m;clearTimeout(tt);tt=setTimeout(()=>e.textContent='',3500)}
-function starUI(){const on=favs().some(f=>same(f,cur()));const s=$('star');s.classList.toggle('on',on);s.textContent=on?'★':'☆';s.setAttribute('aria-label',on?'已在我的最愛':'加入最愛');s.title=on?'已在我的最愛':'加入最愛'}
+function starUI(){const on=favs().some(f=>same(f,cur()));const s=$('star');s.classList.toggle('on',on);s.textContent=on?'★':'☆';s.setAttribute('aria-label',on?'取消最愛':'加入最愛');s.title=on?'取消最愛':'加入最愛'}
 $('star').onclick=()=>{
   const c=cur();if(!c.t){toast('請先設定出發時間');return}
-  const a=favs();if(a.some(f=>same(f,c))){toast('這組已在我的最愛，可在「我的最愛」裡刪除');return}
+  const a=favs(),k=a.findIndex(f=>same(f,c));
+  if(k>=0){a.splice(k,1);toast(ls.set('tra-fav',JSON.stringify(a))?`已取消最愛：${c.o} → ${c.d} ${c.t}`:'無法儲存（瀏覽器不允許存資料）');starUI();return}
   a.push(c);a.sort((x,y)=>x.t.localeCompare(y.t));
   toast(ls.set('tra-fav',JSON.stringify(a))?`已加入我的最愛：${c.o} → ${c.d} ${c.t}`:'無法儲存（瀏覽器不允許存資料）');starUI();
 };
@@ -557,6 +569,9 @@ $('sw').onclick=()=>{const a=$('o').value;$('o').value=$('d').value;$('d').value
 const tog=tr=>{const i=+tr.dataset.i;sel=sel===i?-1:i;table();const r=$('tb').querySelector(`tr[data-i="${i}"]`);if(r)r.focus({preventScroll:true})};
 $('tb').addEventListener('click',e=>{const tr=e.target.closest('tr.opt');if(tr)tog(tr)});
 $('tb').addEventListener('keydown',e=>{const tr=e.target.closest('tr.opt');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();tog(tr)}});
+{const off=new Set(lsj('tra-tyoff')||[]);
+ $('ty').insertAdjacentHTML('beforeend',CATS.map(([n,c])=>`<label><input type="checkbox" value="${n}"${off.has(n)?'':' checked'}><i style="background:${c}"></i>${n}</label>`).join(''));
+ $('ty').addEventListener('change',()=>{const off=CATS.map(c=>c[0]).filter(n=>!tyOn().has(n));ls.set('tra-tyoff',JSON.stringify(off));if(DB)compute()});}
 starUI();
 query();
 }
