@@ -62,7 +62,7 @@ label{display:grid;gap:4px;font-size:14px;font-weight:500}
 .ty label:has(input:checked){background:#fff;color:#0d1b2e;border-color:#fff}
 .ty input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--band)}
 .ty i{width:10px;height:10px;border-radius:50%;flex:none}
-.fg .sw,.fg .star{width:32px;height:32px;min-height:32px;margin-bottom:7px;border-radius:6px}
+.fg .sw,.fg .star,.fg .now{width:32px;height:32px;min-height:32px;margin-bottom:7px;border-radius:6px}
 .r4{display:flex;justify-content:center;padding-top:4px}
 .tw{position:relative;display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 12px;background:#fff;color:#0d1b2e;border-radius:8px;cursor:pointer}
 .tv{font-size:18px;font-variant-numeric:tabular-nums;font-weight:500}
@@ -74,6 +74,8 @@ label{display:grid;gap:4px;font-size:14px;font-weight:500}
 .cbv{position:absolute;right:12px;bottom:12px;color:#5a6a80;pointer-events:none}
 .sw{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);font-size:15px;padding:0}
 .star{padding:0;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);font-size:16px;line-height:1}
+.now{padding:0;display:grid;place-items:center;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5)}
+.now.hit{background:#fff;color:var(--band)}
 .star.on{color:var(--mid);border-color:var(--mid)}
 .go{background:var(--exp);color:#fff;border:0;min-width:160px;padding:0 40px;min-height:50px;font-size:18px}
 .go:hover{filter:brightness(1.08)}
@@ -92,11 +94,11 @@ label{display:grid;gap:4px;font-size:14px;font-weight:500}
       <label class="cb">抵達站<input id="d" value="新烏日" readonly inputmode="none" aria-haspopup="dialog"><span class="cbv" aria-hidden="true">▾</span></label>
       <button type="button" class="sw" id="sw" aria-label="對調出發站與抵達站" title="對調出發站與抵達站">⇅</button>
       <label>乘車日期<input id="dt" type="date"></label>
-      <label>出發時間<span class="tw"><span class="tv" id="tv" aria-hidden="true">--:--</span><svg class="tc" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 6v4.3l2.8 1.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><input id="t" type="time"></span></label>
-      <button type="button" class="star" id="star" aria-label="加入最愛" title="加入最愛">☆</button>
+      <label>出發時間<span class="tw"><span class="tv" id="tv" aria-hidden="true">--:--</span><input id="t" type="time"></span></label>
+      <button type="button" class="now" id="now" aria-label="現在時刻" title="現在時刻"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <label>轉乘所需時間<select id="x"><option value="3">3 分鐘</option><option value="5" selected>5 分鐘</option><option value="10">10 分鐘</option><option value="15">15 分鐘</option><option value="20">20 分鐘</option></select></label>
       <label>最多轉乘<select id="k"><option value="0">0 次（直達）</option><option value="1">1 次</option><option value="2" selected>2 次</option><option value="3">3 次</option></select></label>
-      <span aria-hidden="true"></span>
+      <button type="button" class="star" id="star" aria-label="加入最愛" title="加入最愛">☆</button>
       <fieldset class="ty" id="ty"><legend>車種</legend></fieldset>
     </div>
     <div class="r4"><button class="go" id="go">查詢</button></div>
@@ -564,6 +566,7 @@ $('t').addEventListener('click',()=>{try{$('t').showPicker()}catch(e){}});
 // ---------- wire up
 $('dt').value=todayS();$('dt').min=todayS();setT(nowHM());
 $('dt').onchange=query;
+$('now').onclick=()=>{$('dt').value=todayS();setT(nowHM());starUI();const b=$('now');b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),600);query()};
 $('f').addEventListener('submit',e=>{e.preventDefault();query()});
 $('sw').onclick=()=>{const a=$('o').value;$('o').value=$('d').value;$('d').value=a;starUI();query()};
 const tog=tr=>{const i=+tr.dataset.i;sel=sel===i?-1:i;table();const r=$('tb').querySelector(`tr[data-i="${i}"]`);if(r)r.focus({preventScroll:true})};

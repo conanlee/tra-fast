@@ -1,5 +1,5 @@
 // App shell cache; timetable requests to TDX always go to the network (the page caches them itself).
-const CACHE='tra-fast-v4';
+const CACHE='tra-fast-v5';
 const SHELL=['./','./index.html','./manifest.webmanifest','./icon-train-192.png','./icon-train-512.png','./icon-train-180.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
