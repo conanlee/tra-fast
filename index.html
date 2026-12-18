@@ -470,6 +470,7 @@ function compute(){
 }
 const PEND={};
 async function query(){
+  try{saveLast()}catch(e){}
   const my=++qseq,date=$('dt').value||todayS();
   cleanup();
   const ready=MEM['tra-day:'+date]&&Date.now()-MEM['tra-day:'+date].at<ttl(date)&&MEM['tra-gen']&&Date.now()-MEM['tra-gen'].at<GEN_TTL;
@@ -575,6 +576,11 @@ $('tb').addEventListener('keydown',e=>{const tr=e.target.closest('tr.opt');if(tr
 {const off=new Set(lsj('tra-tyoff')||[]);
  $('ty').insertAdjacentHTML('beforeend',CATS.map(([n,c])=>`<label><input type="checkbox" value="${n}"${off.has(n)?'':' checked'}><i style="background:${c}"></i>${n}</label>`).join(''));
  $('ty').addEventListener('change',()=>{const off=CATS.map(c=>c[0]).filter(n=>!tyOn().has(n));ls.set('tra-tyoff',JSON.stringify(off));if(DB)compute()});}
+// remember last stations and transfer settings (date and time always start at today / now)
+const saveLast=()=>ls.set('tra-last',JSON.stringify({o:$('o').value,d:$('d').value,x:$('x').value,k:$('k').value}));
+{const L=lsj('tra-last');if(L){if(L.o)$('o').value=L.o;if(L.d)$('d').value=L.d;
+ ['x','k'].forEach(id=>{if(L[id]!=null&&[...$(id).options].some(o=>o.value===String(L[id])))$(id).value=String(L[id])})}}
+['x','k'].forEach(id=>$(id).addEventListener('change',saveLast));
 starUI();
 query();
 }
