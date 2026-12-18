@@ -1,4 +1,13 @@
 <!DOCTYPE html>
+<!--
+  台鐵最快轉乘（tra-fast）— 給讀這份原始碼的人或 AI：
+  完整的需求、設計原則與邏輯在 https://github.com/conanlee/tra-fast/blob/main/DESIGN.md ，修改前請先讀。
+  重點精神：
+  - 趕車用：A 到 B 最早抵達，包括轉區間車、坐過頭再折返。旅行功能放在另一支「火車旅行」(tra-trip)，不要加進來。
+  - 當日時刻表為主（含臨時加開、停駛），定期時刻表備用；TDX 沒有誤點資料。
+  - 時刻表快取（localStorage 的 tra-day:日期、tra-gen）和火車旅行共用，改格式兩邊都要改。
+  - 甘特圖樣式是兩支網頁的標準。
+-->
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
